@@ -54,7 +54,7 @@ trigger:
     device_id: !input remote
     type: action
     subtype: on_press_release
-    id: "on"
+    id: "button_on"
   - platform: device
     domain: mqtt
     device_id: !input remote
@@ -99,7 +99,7 @@ trigger:
     id: "release"
 action:
   - choose:
-      - conditions: "{{ trigger.id == 'on' }}"
+      - conditions: "{{ trigger.id == 'button_on' }}"
         sequence:
           - action: light.toggle
             target: !input lights
