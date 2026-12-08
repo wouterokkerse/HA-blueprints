@@ -1,0 +1,147 @@
+blueprint:
+  name: Philips Hue Dimmer Gen 2 - Zigbee2MQTT + DeviceSide
+  description: Experimental blueprint for smooth device-side dimming and configurable button actions.
+  domain: automation
+  input:
+    remote:
+      name: Hue dimmer
+      selector:
+        device:
+          filter:
+            - integration: mqtt
+              manufacturer: Philips
+              model: Hue dimmer switch gen 2
+    lights:
+      name: Lights
+      selector:
+        target:
+          entity:
+            domain: light
+    brightness_step:
+      name: Brightness step (%)
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 100
+          unit_of_measurement: "%"
+    bottom_single:
+      name: Hue button single press
+      default: []
+      selector:
+        action: {}
+    bottom_double:
+      name: Hue button double press
+      default: []
+      selector:
+        action: {}
+    double_click_window:
+      name: Double-click window (milliseconds)
+      default: 400
+      selector:
+        number:
+          min: 100
+          max: 1000
+          step: 50
+          unit_of_measurement: ms
+mode: single
+max_exceeded: silent
+variables:
+  click_window: !input double_click_window
+trigger:
+  - platform: device
+    domain: mqtt
+    device_id: !input remote
+    type: action
+    subtype: on_press_release
+    id: "button_on"
+  - platform: device
+    domain: mqtt
+    device_id: !input remote
+    type: action
+    subtype: off_press_release
+    id: "bottom"
+  - platform: device
+    domain: mqtt
+    device_id: !input remote
+    type: action
+    subtype: up_press_release
+    id: "up"
+  - platform: device
+    domain: mqtt
+    device_id: !input remote
+    type: action
+    subtype: down_press_release
+    id: "down"
+  - platform: device
+    domain: mqtt
+    device_id: !input remote
+    type: action
+    subtype: up_hold
+    id: "up_hold"
+  - platform: device
+    domain: mqtt
+    device_id: !input remote
+    type: action
+    subtype: down_hold
+    id: "down_hold"
+  - platform: device
+    domain: mqtt
+    device_id: !input remote
+    type: action
+    subtype: up_hold_release
+    id: "release"
+  - platform: device
+    domain: mqtt
+    device_id: !input remote
+    type: action
+    subtype: down_hold_release
+    id: "release"
+action:
+  - choose:
+      - conditions: "{{ trigger.id == 'button_on' }}"
+        sequence:
+          - action: light.toggle
+            target: !input lights
+      - conditions: "{{ trigger.id == 'up' }}"
+        sequence:
+          - action: light.turn_on
+            target: !input lights
+            data:
+              brightness_step_pct: !input brightness_step
+              transition: 0.2
+      - conditions: "{{ trigger.id == 'down' }}"
+        sequence:
+          - variables:
+              step: !input brightness_step
+          - action: light.turn_on
+            target: !input lights
+            data:
+              brightness_step_pct: "{{ 0 - (step | int) }}"
+              transition: 0.2
+      - conditions: "{{ trigger.id == 'up_hold' }}"
+        sequence:
+          - action: deviceside.raise_brightness
+            target: !input lights
+      - conditions: "{{ trigger.id == 'down_hold' }}"
+        sequence:
+          - action: deviceside.lower_brightness
+            target: !input lights
+      - conditions: "{{ trigger.id == 'release' }}"
+        sequence:
+          - action: deviceside.stop
+            target: !input lights
+      - conditions: "{{ trigger.id == 'bottom' }}"
+        sequence:
+          - wait_for_trigger:
+              - platform: device
+                domain: mqtt
+                device_id: !input remote
+                type: action
+                subtype: off_press_release
+            timeout:
+              milliseconds: "{{ click_window | int }}"
+          - choose:
+              - conditions: "{{ wait.completed }}"
+                sequence: !input bottom_double
+            default: !input bottom_single
